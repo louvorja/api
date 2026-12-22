@@ -22,7 +22,6 @@ const VERSION_TTL_MS = 60_000
 const MAX_EDGE_CACHE_BYTES = 5 * 1024 * 1024
 const INTERNAL_CACHE_CONTROL = 'public, max-age=31536000'
 const IMMUTABLE_CLIENT_CACHE = 'public, max-age=31536000, immutable'
-const CACHE_ORIGIN = 'https://catalog-cache.internal'
 
 interface VersionMemo {
   version: string
@@ -135,11 +134,19 @@ function defaultCache(): Cache | null {
   }
 }
 
-function cacheRequestFor(catalogVersion: string, cacheKey: string): Request {
+/**
+ * Usa a própria origem da requisição (domínio da zona na Cloudflare): o
+ * `caches.default` só persiste chaves pertencentes à zona ativa.
+ */
+function cacheRequestFor(request: Request, catalogVersion: string, cacheKey: string): Request {
+  const origin = new URL(request.url).origin
   const normalized = cacheKey.replace(/^\/+/, '')
-  return new Request(`${CACHE_ORIGIN}/v/${encodeURIComponent(catalogVersion)}/${normalized}`, {
-    method: 'GET',
-  })
+  return new Request(
+    `${origin}/__catalog_cache/v/${encodeURIComponent(catalogVersion)}/${normalized}`,
+    {
+      method: 'GET',
+    },
+  )
 }
 
 function scheduleCachePut(c: Context<App>, cache: Cache, key: Request, response: Response): void {
@@ -205,7 +212,7 @@ export async function serveCatalogObject(
   }
 
   const cache = defaultCache()
-  const cacheKey = cacheRequestFor(version, r2Key)
+  const cacheKey = cacheRequestFor(request, version, r2Key)
   const isHead = request.method === 'HEAD'
 
   if (cache) {
@@ -307,7 +314,7 @@ export async function serveCatalogJson(
   const version = await resolveCatalogVersion(c.env)
   const cacheControl = clientCacheControl(request, version, defaultCacheControl)
   const cache = defaultCache()
-  const cacheKey = cacheRequestFor(version, cacheKeySuffix)
+  const cacheKey = cacheRequestFor(request, version, cacheKeySuffix)
   const isHead = request.method === 'HEAD'
 
   if (cache) {
