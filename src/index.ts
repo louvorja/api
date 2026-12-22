@@ -10,7 +10,6 @@ import { params } from './features/params.ts'
 import { rest } from './features/rest.ts'
 import { tasks } from './features/tasks.ts'
 import { requireSecret } from './lib/auth/session.ts'
-import { botGuard } from './lib/bot-guard.ts'
 import { COMMON_HEADERS, isPrivatePath, PRIVATE_HEADERS, routeNotFound } from './lib/http.ts'
 import { applyRateLimit } from './lib/rate-limit.ts'
 import { blockScannerPaths } from './lib/scanner-paths.ts'
@@ -28,17 +27,9 @@ app.use('*', async (c, next) => {
 })
 
 app.use('*', blockScannerPaths)
-app.use('*', botGuard)
 app.use('*', applyRateLimit)
 
 app.options('*', (c) => c.body(null, 204))
-
-app.get('/robots.txt', () => {
-  const headers = new Headers(COMMON_HEADERS)
-  headers.set('Content-Type', 'text/plain; charset=UTF-8')
-  headers.set('Cache-Control', 'public, max-age=86400')
-  return new Response('User-agent: *\nDisallow: /\n', { headers })
-})
 
 app.get('/', async (c) => {
   const object = await c.env.FILES.get('meta/params.json')
