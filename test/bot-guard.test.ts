@@ -72,11 +72,38 @@ describe('bloqueio de robôs', () => {
     expect(limit).not.toHaveBeenCalled()
   })
 
-  it('mantém /health, /version e rotas privadas de painel sem bloqueio por UA', async () => {
-    const ua = 'UptimeRobot/2.0 (crawler)'
+  it('mantém /, /health, /version e rotas privadas de painel sem bloqueio por UA', async () => {
+    const ua = 'Googlebot/2.1 (+http://www.google.com/bot.html)'
+    expect((await call('/', { headers: { 'User-Agent': ua } })).status).toBe(200)
     expect((await call('/health', { headers: { 'User-Agent': ua } })).status).toBe(200)
     expect((await call('/version', { headers: { 'User-Agent': ua } })).status).toBe(200)
     expect((await call('/admin/users', { headers: { 'User-Agent': ua } })).status).toBe(401)
+  })
+
+  it.each([
+    [
+      'Better Stack / Better Uptime',
+      'Better Stack Better Uptime Bot Mozilla/5.0 (compatible; https://betterstack.com/docs/uptime/uptime-monitoring/)',
+    ],
+    ['UptimeRobot', 'Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)'],
+    ['Pingdom', 'Pingdom.com_bot_version_1.4_(http://www.pingdom.com/)'],
+    [
+      'StatusCake',
+      'Mozilla/5.0 (Windows NT 6.2; WOW64) AppleWebKit/537.4 Chrome/98 Safari/537.4 (StatusCake)',
+    ],
+    ['Cloudflare Health Checks', 'Cloudflare-Healthchecks'],
+  ])('permite monitor de uptime legítimo: %s', async (_label, ua) => {
+    const headers = { 'User-Agent': ua }
+    expect((await call('/', { headers })).status).toBe(200)
+    expect((await call('/health', { headers })).status).toBe(200)
+    expect((await call('/version', { headers })).status).toBe(200)
+    expect((await call('/json_db/config', { headers })).status).toBe(200)
+
+    const req = new Request('https://api.test/json_db/config', { headers })
+    Object.defineProperty(req, 'cf', {
+      value: { botManagement: { verifiedBot: true, score: 1 } },
+    })
+    expect(detectBot(req)).toBeNull()
   })
 
   it('permite preflight OPTIONS mesmo com UA de robô', async () => {

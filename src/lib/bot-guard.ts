@@ -4,10 +4,19 @@ import { isPrivatePath } from './http.ts'
 
 /**
  * Rotas que continuam acessíveis sem filtro de User-Agent:
- * `/robots.txt` declara o bloqueio, `/health` e `/version` atendem sondas de
- * disponibilidade, e as rotas privadas (`/auth`, `/admin`, `/tasks`) exigem JWT.
+ * `/` devolve só o índice curto de endpoints e versão (usado por monitores de
+ * disponibilidade), `/robots.txt` declara o bloqueio, `/health` e `/version`
+ * atendem sondas, e as rotas privadas (`/auth`, `/admin`, `/tasks`) exigem JWT.
  */
-const EXEMPT_PATHS = new Set(['/robots.txt', '/health', '/version'])
+const EXEMPT_PATHS = new Set(['/', '/robots.txt', '/health', '/version'])
+
+/**
+ * Monitores legítimos de disponibilidade (Better Stack / Better Uptime,
+ * UptimeRobot, Pingdom, StatusCake e Cloudflare Health Checks). Avaliados antes
+ * de `BOT_UA_RE` e de `cf.botManagement` para nunca gerar incidente falso.
+ */
+const UPTIME_MONITOR_UA_RE =
+  /\b(?:better\s*stack|better\s*uptime|betterstack\.com\/docs\/uptime|uptimerobot|pingdom|statuscake|cloudflare[- ]healthchecks?|cloudflare\s+health\s+checks?)\b/i
 
 /**
  * Assinaturas de crawlers, scrapers de IA, bots de SEO, prévia de links e
@@ -50,6 +59,7 @@ export function detectBot(request: Request): BotBlockReason | null {
   if (request.method === 'OPTIONS') return null
 
   const ua = request.headers.get('user-agent') ?? ''
+  if (ua !== '' && UPTIME_MONITOR_UA_RE.test(ua)) return null
   if (ua !== '' && BOT_UA_RE.test(ua)) return 'user_agent'
 
   const bm = (request as RequestWithCf).cf?.botManagement
