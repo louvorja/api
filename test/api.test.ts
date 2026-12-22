@@ -13,7 +13,7 @@ beforeAll(async () => {
   await env.FILES.put('json_db/config.json', JSON.stringify({ version_number: 185 }))
   await env.FILES.put('json_db/music_1.json', JSON.stringify({ id_music: 1 }))
   await env.FILES.put('meta/bible-bundle.zip', new Uint8Array([80, 75, 3, 4]))
-  await env.FILES.put('meta/params.json', JSON.stringify({ db_version: '185', help: 'x' }))
+  await env.FILES.put('meta/params.json', JSON.stringify({ https_db_version: '185', help: 'x' }))
   await env.FILES.put('covers/1992.jpg', new Uint8Array([1, 2, 3, 4, 5]))
   await env.FILES.put('musics/pt/A/B.opus', new Uint8Array(100))
   await env.FILES.put('musics/pt/A/So Mp3.mp3', new Uint8Array(50))
@@ -41,7 +41,9 @@ describe('json_db', () => {
 
     const children = await call('/json_db/pt_children_albums')
     expect(children.status).toBe(200)
-    expect(children.headers.get('cache-control')).toBe('private, max-age=86400')
+    expect(children.headers.get('cache-control')).toBe(
+      'public, max-age=86400, stale-while-revalidate=604800',
+    )
     expect(await children.json()).toEqual([
       { id_album: 9, url_image: 'https://files.louvorja.com.br/covers/9.jpg' },
     ])
@@ -64,7 +66,9 @@ describe('json_db', () => {
   it('serve um arquivo existente', async () => {
     const res = await call('/json_db/music_1')
     expect(res.status).toBe(200)
-    expect(res.headers.get('cache-control')).toBe('private, max-age=86400')
+    expect(res.headers.get('cache-control')).toBe(
+      'public, max-age=86400, stale-while-revalidate=604800',
+    )
     expect(await res.json()).toEqual({ id_music: 1 })
   })
 
@@ -261,14 +265,27 @@ describe('file', () => {
 
 describe('params', () => {
   it('remove configurações antigas do snapshot no JSON e no INI', async () => {
-    await env.FILES.put('meta/params.json', JSON.stringify({
-      db_version: 185, conn_ftp: 'https://api.louvorja.com.br/ftp', FTP_HOST: 'old',
-    }))
+    await env.FILES.put(
+      'meta/params.json',
+      JSON.stringify({
+        https_db_version: 185,
+        conn_ftp: 'https://api.louvorja.com.br/ftp',
+        FTP_HOST: 'old',
+      }),
+    )
     try {
-      expect(await (await call('/params')).json()).toEqual({ db_version: 185 })
-      expect(await (await call('/params?type=env')).text()).toBe('db_version=185\r\n')
+      expect(await (await call('/params')).json()).toEqual({
+        https_db_version: 185,
+        db_version: 185,
+      })
+      expect(await (await call('/params?type=env')).text()).toBe(
+        'https_db_version=185\r\ndb_version=185\r\n',
+      )
     } finally {
-      await env.FILES.put('meta/params.json', JSON.stringify({ db_version: '185', help: 'x' }))
+      await env.FILES.put(
+        'meta/params.json',
+        JSON.stringify({ https_db_version: '185', help: 'x' }),
+      )
     }
   })
 
@@ -281,6 +298,7 @@ describe('params', () => {
   it('devolve JSON por padrão', async () => {
     const res = await call('/params')
     expect(await res.json()).toEqual({
+      https_db_version: '185',
       db_version: '185',
       help: 'x',
     })
@@ -291,13 +309,11 @@ describe('params', () => {
 
   it('devolve INI com CRLF, como o parser Delphi espera', async () => {
     const res = await call('/params?type=env')
-    expect(await res.text()).toBe(
-      'db_version=185\r\nhelp=x\r\n',
-    )
+    expect(await res.text()).toBe('https_db_version=185\r\nhelp=x\r\ndb_version=185\r\n')
   })
 
   it('preserva o tipo dos valores no JSON', async () => {
-    await env.FILES.put('meta/params.json', JSON.stringify({ db_version: 185, help: 'x' }))
+    await env.FILES.put('meta/params.json', JSON.stringify({ https_db_version: 185, help: 'x' }))
     const body = (await (await call('/params')).json()) as Record<string, unknown>
     expect(body.db_version).toBe(185)
     expect(typeof body.db_version).toBe('number')
@@ -314,7 +330,10 @@ describe('params', () => {
         expect(body.db_version, path).toBe(186)
       }
     } finally {
-      await env.FILES.put('meta/params.json', JSON.stringify({ db_version: '185', help: 'x' }))
+      await env.FILES.put(
+        'meta/params.json',
+        JSON.stringify({ https_db_version: '185', help: 'x' }),
+      )
     }
   })
 })
@@ -465,7 +484,9 @@ describe('REST', () => {
   // gratuito. Só o que depende de quem pede ou do instante fica sem cache.
   it('deixa o catálogo em cache no cliente e na borda', async () => {
     const cacheOf = async (path: string) => (await call(path)).headers.get('cache-control')
-    expect(await cacheOf('/json_db/music_1')).toBe('private, max-age=86400')
+    expect(await cacheOf('/json_db/music_1')).toBe(
+      'public, max-age=86400, stale-while-revalidate=604800',
+    )
     // A versão do banco é a exceção: quem pergunta "há banco novo?" não pode
     // receber a resposta de ontem, com ou sem a data na URL.
     expect(await cacheOf('/json_db/config')).toBe('private, no-cache')
@@ -473,7 +494,7 @@ describe('REST', () => {
     expect(await cacheOf('/db/bible-bundle')).toBe(
       'public, max-age=86400, stale-while-revalidate=604800',
     )
-    expect(await cacheOf('/db/config')).toBe('private, max-age=3600')
+    expect(await cacheOf('/db/config')).toBe('public, max-age=3600, stale-while-revalidate=86400')
     expect(await cacheOf('/pt/collections/online')).toBe(
       'public, max-age=3600, stale-while-revalidate=86400',
     )
@@ -510,7 +531,7 @@ describe('catálogo menor e manifestos compartilhados pelos domínios', () => {
           createExecutionContext(),
         )
         expect(await response.json()).toEqual([{ hash: 'files' }])
-        expect(response.headers.get('cache-control')).toMatch(/^private/)
+        expect(response.headers.get('cache-control')).toMatch(/^public,/)
       }
     }
   })

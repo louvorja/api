@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { fetchAppReleases, parseAppReleases, publishReleaseVersions, releaseUpdates } from '../scripts/lib/app-releases.ts'
 import { delphiVersionParams, type GithubRelease } from '../scripts/lib/delphi-version.ts'
 
-const apps = parseAppReleases(JSON.parse(readFileSync(new URL('../config/app-releases.json', import.meta.url), 'utf8')))
+const apps = parseAppReleases(JSON.parse(readFileSync(fileURLToPath(new URL('../config/app-releases.json', import.meta.url)), 'utf8')))
 const classic = apps.find(app => app.id === 'classic')!
 const flute = apps.find(app => app.id === 'flute')!
 const release = (tag_name: string): GithubRelease => ({ tag_name, assets: [
@@ -26,7 +27,7 @@ test('preserva aliases legados do Classic e versão completa nas chaves novas', 
   const legacy = delphiVersionParams(latest, {})
   const changes = releaseUpdates([{ app: classic, release: latest }], {})
   assert.deepEqual(changes, { 'classic_version': '27.1.3', ...legacy })
-  assert.equal(changes.versaoPT, '27.1.0.0')
+  assert.equal((changes as Record<string, unknown>).versaoPT, '27.1.0.0')
   assert.equal(releaseUpdates([{ app: flute, release: { tag_name: 'v1.10.2', assets: [] } }], { 'flute_version': '1.9.9' })['flute_version'], '1.10.2')
 })
 

@@ -26,8 +26,8 @@ const NOT_FOUND = {
 } as const
 
 const CACHE_DAY =
-  'Cache: `private, max-age=86400`. Os apps acrescentam `?AAAAMMDD` (a data) à URL: ' +
-  'a resposta é guardada por dia e renovada no seguinte.'
+  'Cache: `public, max-age=86400, stale-while-revalidate=604800` (ou imutável com `?v=<versão>`). ' +
+  'Os apps acrescentam `?AAAAMMDD` (a data) à URL e o Worker chaveia a borda pela versão do catálogo.'
 
 const ok = (description: string, schema: object, example: unknown) => ({
   200: { description, content: { 'application/json': { schema, example } } },

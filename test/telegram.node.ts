@@ -7,7 +7,7 @@ import type { User } from '../src/lib/auth/users.ts'
 const user = { id: 1, name: 'Teste' } as User
 const base = { TELEGRAM_BOT_TOKEN: 'test-token', TELEGRAM_CHAT_ID: '-100123' }
 const send = (config: Record<string, string | undefined>) =>
-  notifyTelegram(config as Bindings, 'musics', 'update', { name: 'Antes' }, { name: 'Depois' }, user)
+  notifyTelegram(config as unknown as Bindings, 'musics', 'update', { name: 'Antes' }, { name: 'Depois' }, user)
 
 test('envio geral omite o tópico ausente, vazio ou somente espaços', async t => {
   const bodies: Record<string, unknown>[] = []

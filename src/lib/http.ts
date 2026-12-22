@@ -17,7 +17,7 @@ export const COMMON_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers':
     'Content-Type, Authorization, X-Requested-With, Api-Token, Range, If-Range, If-Match, If-None-Match, If-Modified-Since, If-Unmodified-Since',
   'Access-Control-Expose-Headers':
-    'ETag, Content-Range, Accept-Ranges, Content-Disposition, Retry-After, X-RateLimit-Reason',
+    'ETag, Content-Range, Accept-Ranges, Content-Disposition, Retry-After, X-RateLimit-Reason, X-Catalog-Version, X-Catalog-Cache',
   'Access-Control-Max-Age': '86400',
 }
 

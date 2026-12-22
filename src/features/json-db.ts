@@ -1,22 +1,25 @@
 import { type Context, Hono } from 'hono'
+import {
+  resolveCatalogVersion,
+  serveCatalogJson,
+  serveCatalogObject,
+  versionedEtag,
+} from '../lib/catalog-cache.ts'
 import { COMMON_HEADERS, notFound } from '../lib/http.ts'
 import { MANIFEST_VARIANT_KEYS, withMediaUrls } from '../lib/media-urls.ts'
-import { serveObject } from '../lib/r2.ts'
 import type { App } from '../types.ts'
 
 /** Mesma restrição que o cliente aplica em Path.db — mantém a chave fora do path do bucket. */
 const KEY_RE = /^[a-zA-Z0-9_-]+$/
 // O violin-app acrescenta a data à URL (e um carimbo único quando o operador
 // pede para atualizar), então um dia de cache não segura conteúdo velho: no dia
-// seguinte a URL é outra. Sem cache, cada abertura repetida vira uma requisição
-// na cota diária do plano gratuito — resposta 304 também conta.
+// seguinte a URL é outra. Os dois domínios servem as mesmas URLs (`current`),
+// então o cache em borda por versão atende todos sem voltar ao R2.
 const JSON_CACHE = 'public, max-age=86400, stale-while-revalidate=604800'
-
-const CATALOG_CACHE = 'private, max-age=86400'
 
 /**
  * `config` é a pergunta "há banco novo?". O menu de atualizações do violin-app
- * pede essa chave sem a data na URL: com um dia de cache ele repetia por 24 horas
+ * pede essa chave sem a data na URL: com cache em borda ou de 24 h ele repetia
  * a versão que viu primeiro, mesmo depois de ela mudar no servidor.
  */
 const VERSION_CACHE = 'private, no-cache'
@@ -68,12 +71,7 @@ export const jsonDb = new Hono<App>()
 // Sem chave, /json_db devolve o mesmo manifesto de /db/manifest. Precisa vir
 // antes da rota com parâmetro.
 jsonDb.on(['GET', 'HEAD'], '/json_db', async (c) => {
-  const res = await serveObject(
-    c.env.FILES,
-    MANIFEST_VARIANT_KEYS.current,
-    c.req.raw,
-    CATALOG_CACHE,
-  )
+  const res = await serveCatalogObject(c, MANIFEST_VARIANT_KEYS.current, JSON_CACHE)
   return res ?? notFound(c)
 })
 
@@ -83,16 +81,34 @@ jsonDb.on(['GET', 'HEAD'], '/json_db/:key', async (c) => {
 
   // Os capítulos da Bíblia não têm mídia e podem sair sem reescrita.
   if (key.startsWith('bible_')) {
-    const res = await serveObject(c.env.FILES, `json_db/${key}.json`, c.req.raw, JSON_CACHE)
+    const res = await serveCatalogObject(c, `json_db/${key}.json`, JSON_CACHE)
     if (res) return res
     return keyNotFound(c, BIBLE_BUNDLE_HINT)
   }
 
-  const object = await c.env.FILES.get(restSnapshotKey(key) ?? `json_db/${key}.json`)
-  if (object === null) return keyNotFound(c)
-  const headers = new Headers(COMMON_HEADERS)
-  headers.set('Content-Type', 'application/json')
-  headers.set('Cache-Control', key === 'config' ? VERSION_CACHE : CATALOG_CACHE)
-  const body = withMediaUrls(await object.text(), 'current')
-  return new Response(c.req.method === 'HEAD' ? null : body, { headers })
+  // `config` nunca entra em cache compartilhado para o cliente detectar novas versões na hora.
+  if (key === 'config') {
+    const object = await c.env.FILES.get('json_db/config.json')
+    if (object === null) return keyNotFound(c)
+    const version = await resolveCatalogVersion(c.env)
+    const headers = new Headers(COMMON_HEADERS)
+    headers.set('Content-Type', 'application/json')
+    headers.set('Cache-Control', VERSION_CACHE)
+    headers.set('ETag', versionedEtag(version, object.httpEtag))
+    headers.set('X-Catalog-Version', version)
+    headers.set('X-Catalog-Cache', 'BYPASS')
+    const body = withMediaUrls(await object.text(), 'current')
+    return new Response(c.req.method === 'HEAD' ? null : body, { headers })
+  }
+
+  const r2Key = restSnapshotKey(key) ?? `json_db/${key}.json`
+  const res = await serveCatalogJson(c, `json_db/${key}`, JSON_CACHE, async () => {
+    const object = await c.env.FILES.get(r2Key)
+    if (object === null) return null
+    return {
+      rawEtag: object.httpEtag,
+      body: withMediaUrls(await object.text(), 'current'),
+    }
+  })
+  return res ?? keyNotFound(c)
 })

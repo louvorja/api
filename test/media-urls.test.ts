@@ -64,10 +64,12 @@ describe('endereços de mídia em /json_db', () => {
     expect(await response.json()).toEqual(forCurrent)
   })
 
-  it('preserva o cache do catálogo no cliente em ambos os domínios', async () => {
+  it('mantém o catálogo em cache público compartilhado em ambos os domínios', async () => {
     for (const origin of [LEGACY, CURRENT]) {
       const response = await get(`${origin}/json_db/music_7?20261011`)
-      expect(response.headers.get('cache-control')).toBe('private, max-age=86400')
+      expect(response.headers.get('cache-control')).toBe(
+        'public, max-age=86400, stale-while-revalidate=604800',
+      )
     }
   })
 
@@ -97,14 +99,18 @@ describe('endereços de mídia em /json_db', () => {
 describe('endereços de mídia em /db', () => {
   it('devolve a mesma tabela e URLs nos dois domínios preservando a paginação', async () => {
     const current = await get(`${CURRENT}/db/album_3`)
-    expect(current.headers.get('cache-control')).toBe('private, max-age=3600')
+    expect(current.headers.get('cache-control')).toBe(
+      'public, max-age=3600, stale-while-revalidate=86400',
+    )
     expect(await current.json()).toEqual({
       data: [forCurrent, { ...forCurrent, id_music: 8 }],
       meta: { total: 2, per_page: 50, current_page: 1, last_page: 1 },
     })
 
     const legacy = await get(`${LEGACY}/db/album_3?per_page=1&page=2`)
-    expect(legacy.headers.get('cache-control')).toBe('private, max-age=3600')
+    expect(legacy.headers.get('cache-control')).toBe(
+      'public, max-age=3600, stale-while-revalidate=86400',
+    )
     expect(await legacy.json()).toEqual({
       data: [{ ...forCurrent, id_music: 8 }],
       meta: { total: 2, per_page: 1, current_page: 2, last_page: 2 },
@@ -130,7 +136,9 @@ describe('pacote do catálogo', () => {
     for (const origin of [LEGACY, CURRENT]) {
       const response = await get(`${origin}/db/bundle`)
       expect(await response.text()).toBe('pacote-sem-enderecos')
-      expect(response.headers.get('cache-control')).toBe('private, max-age=3600')
+      expect(response.headers.get('cache-control')).toBe(
+        'public, max-age=3600, stale-while-revalidate=86400',
+      )
     }
   })
 
