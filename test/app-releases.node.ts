@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { fetchAppReleases, parseAppReleases, publishReleaseVersions, releaseUpdates } from '../scripts/lib/app-releases.ts'
 import { delphiVersionParams, type GithubRelease } from '../scripts/lib/delphi-version.ts'
 
-const apps = parseAppReleases(JSON.parse(readFileSync(fileURLToPath(new URL('../config/app-releases.json', import.meta.url)), 'utf8')))
+const apps = parseAppReleases(JSON.parse(readFileSync(fileURLToPath(new URL('../config/app-releases.json', import.meta.url).href), 'utf8')))
 const classic = apps.find(app => app.id === 'classic')!
 const flute = apps.find(app => app.id === 'flute')!
 const release = (tag_name: string): GithubRelease => ({ tag_name, assets: [

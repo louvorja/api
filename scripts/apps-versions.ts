@@ -5,7 +5,7 @@ import { fetchAppReleases, parseAppReleases, publishReleaseVersions, releaseUpda
 import { notifyReleases } from './lib/release-notifications.ts'
 import * as r2 from './lib/r2.ts'
 
-const apps = parseAppReleases(JSON.parse(readFileSync(fileURLToPath(new URL('../config/app-releases.json', import.meta.url)), 'utf8')))
+const apps = parseAppReleases(JSON.parse(readFileSync(fileURLToPath(new URL('../config/app-releases.json', import.meta.url).href), 'utf8')))
 const selected = process.argv.includes('--classic-only') ? apps.filter(app => app.id === 'classic') : apps
 if (process.argv.includes('--classic-only') && selected.length === 0) throw new Error('classic não configurado')
 // Preserva o override já aceito pelo comando delphi:version.
